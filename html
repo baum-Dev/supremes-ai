@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Supreme IDE - Vision Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    
+    <!-- Highlighting for Code Blocks -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/styles/atom-one-dark.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.7.0/highlight.min.js"></script>
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&family=Fira+Code:wght@400;500&display=swap');
+        
+        :root {
+            --bg-color: #0b0f1a;
+            --sidebar-color: #0f172a;
+            --accent-color: #3b82f6;
+            --editor-bg: #1a1f2e;
+            --text-main: #e2e8f0;
+            --text-muted: #94a3b8;
+            --font-main: 'Inter', sans-serif;
+            --font-code: 'JetBrains Mono', monospace;
+            --border-color: #1e293b;
+            --glass-blur: 12px;
+            --anim-speed: 0.5s;
+        }
+
+        body.theme-white { --bg-color: #ffffff; --sidebar-color: #f8fafc; --accent-color: #2563eb; --editor-bg: #f1f5f9; --text-main: #0f172a; --text-muted: #64748b; --border-color: #e2e8f0; }
+        body.theme-oled { --bg-color: #000000; --sidebar-color: #000000; --accent-color: #ffffff; --editor-bg: #050505; --text-main: #ffffff; --text-muted: #555555; --border-color: #222222; }
+        body.theme-matrix { --bg-color: #000a00; --sidebar-color: #001500; --accent-color: #00ff41; --editor-bg: #000d00; --text-main: #00ff41; --text-muted: #008f11; --border-color: #003b00; }
+        body.theme-cyberpunk { --bg-color: #1a0033; --sidebar-color: #0d001a; --accent-color: #ff00ff; --editor-bg: #2a004d; --text-main: #00ffff; --text-muted: #bc00ff; --border-color: #4d0099; }
+
+        body { font-family: var(--font-main); background-color: var(--bg-color); color: var(--text-main); transition: all var(--anim-speed) ease; position: relative; }
+        
+        .mesh-bg {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(at 0% 0%, rgba(59, 130, 246, 0.08) 0, transparent 50%),
+                        radial-gradient(at 100% 100%, rgba(168, 85, 247, 0.08) 0, transparent 50%);
+            z-index: -1; pointer-events: none;
+        }
+
+        canvas#particles {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            z-index: -1; pointer-events: none; opacity: 0.4;
+        }
+
+        code, pre { 
+            font-family: var(--font-code); 
+            /* Fix: Scripts wrap to next line instead of scrolling sideways */
+            white-space: pre-wrap !important;
+            word-break: break-all !important;
+            overflow-x: hidden !important;
+        }
+
+        .glass { backdrop-filter: blur(var(--glass-blur)); background: rgba(0,0,0,0.2); }
+        .chat-content { max-width: 850px; margin: 0 auto; width: 100%; }
+        
+        #chatWindow { 
+            flex: 1;
+            overflow-y: auto; 
+            scroll-behavior: smooth;
+            padding-bottom: 2rem;
+        }
+
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        
+        .code-wrapper {
+            position: relative; margin: 1.5rem 0; border-radius: 12px; overflow: hidden;
+            border: 1px solid var(--border-color); background: var(--editor-bg);
+            width: 100%;
+        }
+        .code-header {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 8px 16px; background: rgba(0,0,0,0.3); border-bottom: 1px solid var(--border-color);
+            font-size: 11px; font-weight: 600; color: var(--text-muted);
+        }
+        .btn-action {
+            background: rgba(255,255,255,0.05); padding: 4px 10px; border-radius: 6px;
+            cursor: pointer; transition: all 0.2s; border: 1px solid transparent; color: var(--text-main); font-size: 10px;
+        }
+        .btn-action:hover { background: var(--accent-color); color: white; }
+
+        .zen-active aside { display: none !important; }
+        #zenExitBtn { display: none; position: fixed; bottom: 2rem; right: 2rem; z-index: 50; }
+        .zen-active #zenExitBtn { display: flex; }
+
+        .theme-btn { padding: 8px; border-radius: 10px; cursor: pointer; border: 1px solid var(--border-color); transition: all 0.2s; text-align: center; font-size: 10px; font-weight: 600; background: rgba(255,255,255,0.03); color: var(--text-main); }
+        .theme-btn.active { border-color: var(--accent-color); background: var(--accent-color); color: white; }
+
+        @keyframes typing { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+        .message-anim { animation: typing 0.3s ease-out forwards; }
+
+        /* Typography fixes for markdown */
+        .prose pre { background: transparent !important; margin: 0 !important; padding: 1rem !important; }
+    </style>
+</head>
+<body class="flex h-screen overflow-hidden">
+    <div class="mesh-bg"></div>
+    <canvas id="particles"></canvas>
+
+    <!-- Sidebar -->
+    <aside id="sidebar" class="hidden md:flex flex-col w-64 bg-[var(--sidebar-color)] border-r border-[var(--border-color)] p-5 transition-all duration-300 z-20">
+        <div class="flex items-center gap-3 mb-8">
+            <div class="w-10 h-10 rounded-xl bg-black border border-white/10 flex items-center justify-center shadow-lg overflow-hidden">
+                <img src="image_4605e3.png" alt="Logo" class="w-full h-full object-cover">
+            </div>
+            <h1 class="font-bold text-lg italic tracking-tighter">Supreme IDE</h1>
+        </div>
+        
+        <div class="space-y-2 mb-6">
+            <button onclick="toggleZen()" class="flex items-center gap-2 w-full border border-[var(--border-color)] rounded-xl p-2.5 hover:bg-white/5 transition text-xs">
+                <i class="fas fa-expand"></i> Zen Modus aktivieren
+            </button>
+        </div>
+        
+        <div class="flex-1 overflow-y-auto space-y-5 scrollbar-hide">
+            <div>
+                <p class="text-[10px] text-[var(--text-muted)] font-bold uppercase tracking-widest mb-2">System Auslastung</p>
+                <div class="p-3 bg-black/20 border border-[var(--border-color)] rounded-xl text-[10px] space-y-3">
+                    <div>
+                        <div class="flex justify-between mb-1"><span>Neural Core 01</span><span id="core1-val">42%</span></div>
+                        <div class="status-bar h-1 bg-white/5 rounded-full overflow-hidden mt-1">
+                            <div id="core1-fill" class="status-fill h-full bg-[var(--accent-color)]" style="width: 42%"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="border-t border-[var(--border-color)] pt-5">
+            <div class="flex flex-col gap-2">
+                <div class="flex items-center justify-between">
+                    <i onclick="toggleSettings()" class="fas fa-sliders-h text-[var(--text-muted)] cursor-pointer hover:text-[var(--accent-color)] transition-colors text-lg"></i>
+                    <span class="text-[9px] font-bold text-[var(--text-muted)] tracking-widest uppercase">V9.9 SUPREME</span>
+                </div>
+                <div class="text-[8px] text-[var(--accent-color)] opacity-60 font-mono tracking-tighter text-center italic">
+                    -- made by supreme leaks baum
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Zen Exit Button -->
+    <button id="zenExitBtn" onclick="toggleZen()" class="bg-[var(--accent-color)] text-white w-12 h-12 rounded-full shadow-2xl items-center justify-center hover:scale-110 transition-transform glass border border-white/20">
+        <i class="fas fa-compress"></i>
+    </button>
+
+    <!-- Main Content Area -->
+    <main id="chatArea" class="flex-1 flex flex-col h-full relative">
+        
+        <!-- Scrolling Messages Container -->
+        <div id="chatWindow" class="scrollbar-hide p-4 md:p-8 space-y-8">
+            <div id="welcomeScreen" class="h-full flex flex-col items-center justify-center space-y-6 py-20 text-center">
+                <div class="w-24 h-24 bg-black rounded-[2rem] border border-white/10 flex items-center justify-center shadow-2xl overflow-hidden">
+                    <img src="image_4605e3.png" alt="AI Icon" class="w-full h-full object-cover">
+                </div>
+                <h2 class="text-3xl font-bold">Supreme <span class="text-[var(--accent-color)]">Vision</span></h2>
+                <p class="text-[var(--text-muted)] text-xs font-mono">-- made by supreme leaks baum --</p>
+            </div>
+        </div>
+
+        <!-- Sticky Input Container at the bottom -->
+        <div class="w-full pb-6 pt-4 px-4 bg-gradient-to-t from-[var(--bg-color)] via-[var(--bg-color)] to-transparent">
+            <div class="chat-content">
+                <form id="chatForm" class="flex items-center bg-black/30 border border-[var(--border-color)] rounded-2xl pr-4 focus-within:ring-2 ring-[var(--accent-color)]/30 glass transition-all">
+                    <label class="p-4 cursor-pointer text-[var(--text-muted)] hover:text-[var(--accent-color)]">
+                        <i class="fas fa-camera"></i>
+                        <input type="file" id="imageInput" accept="image/*" class="hidden" onchange="handleImage(this)">
+                    </label>
+                    <textarea id="userInput" rows="1" class="flex-1 bg-transparent py-4 focus:outline-none font-mono text-sm resize-none" placeholder="Script anfragen..."></textarea>
+                    <button type="submit" class="w-10 h-10 bg-[var(--accent-color)] text-white rounded-xl flex items-center justify-center hover:opacity-80 transition shadow-lg">
+                        <i class="fas fa-paper-plane text-xs"></i>
+                    </button>
+                </form>
+                <div class="text-[9px] text-center mt-3 text-[var(--text-muted)] opacity-40 font-mono italic">
+                    Supreme IDE Interface v9.9 // -- made by supreme leaks baum
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Preview Modal -->
+    <div id="previewModal" class="fixed inset-0 bg-black/95 z-[300] hidden flex-col">
+        <div class="p-4 border-b border-white/10 flex justify-between items-center bg-black">
+            <h3 class="text-sm font-bold flex items-center gap-2"><i class="fas fa-terminal text-[var(--accent-color)]"></i> Code Preview Output</h3>
+            <button onclick="closePreview()" class="text-white hover:text-red-500 transition-colors"><i class="fas fa-times"></i></button>
+        </div>
+        <iframe id="previewFrame" class="flex-1 bg-white"></iframe>
+    </div>
+
+    <!-- Settings Overlay -->
+    <div id="settingsOverlay" class="fixed inset-0 bg-black/60 backdrop-blur-xl z-[100] hidden items-center justify-center p-4">
+        <div class="bg-[var(--bg-color)] border border-[var(--border-color)] w-full max-w-xl rounded-[2rem] p-8 space-y-8 shadow-2xl">
+            <h2 class="text-xl font-bold">Workspace Configuration</h2>
+            <div class="grid grid-cols-2 gap-4">
+                <button onclick="updateSettings('theme', 'default')" class="theme-btn">Deep Blue</button>
+                <button onclick="updateSettings('theme', 'matrix')" class="theme-btn text-green-500">Neural Network</button>
+                <button onclick="updateSettings('theme', 'cyberpunk')" class="theme-btn text-pink-500">Cyberpunk 2077</button>
+                <button onclick="updateSettings('theme', 'oled')" class="theme-btn border-white/50">Pure Obsidian</button>
+            </div>
+            <button onclick="toggleSettings()" class="w-full bg-[var(--accent-color)] py-3 rounded-xl font-bold uppercase tracking-wider text-xs">Änderungen speichern</button>
+        </div>
+    </div>
+
+    <script>
+        const apiKey = "";
+        const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+        
+        let settings = { theme: 'default', accent: '#3b82f6' };
+        let conversationHistory = [];
+        let currentImageData = null;
+
+        // Particle System
+        const canvas = document.getElementById('particles');
+        const ctx = canvas.getContext('2d');
+        let particles = [];
+        function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+        window.onresize = resize; resize();
+
+        class Particle {
+            constructor() { this.reset(); }
+            reset() { this.x = Math.random()*canvas.width; this.y = Math.random()*canvas.height; this.size = Math.random()*1.5; this.sx = Math.random()*0.2-0.1; this.sy = Math.random()*0.2-0.1; }
+            update() { this.x+=this.sx; this.y+=this.sy; if(this.x<0||this.x>canvas.width||this.y<0||this.y>canvas.height) this.reset(); }
+            draw() { ctx.fillStyle = settings.accent+'33'; ctx.beginPath(); ctx.arc(this.x,this.y,this.size,0,Math.PI*2); ctx.fill(); }
+        }
+        for(let i=0; i<80; i++) particles.push(new Particle());
+        function animate() { ctx.clearRect(0,0,canvas.width,canvas.height); particles.forEach(p=>{p.update();p.draw();}); requestAnimationFrame(animate); }
+        animate();
+
+        function applySettings() {
+            document.documentElement.style.setProperty('--accent-color', settings.accent);
+            document.body.className = `flex h-screen overflow-hidden theme-${settings.theme} ${document.body.classList.contains('zen-active') ? 'zen-active' : ''}`;
+        }
+
+        function updateSettings(k, v) { settings[k]=v; applySettings(); }
+        function toggleSettings() { document.getElementById('settingsOverlay').classList.toggle('hidden'); document.getElementById('settingsOverlay').classList.toggle('flex'); }
+        function toggleZen() { document.body.classList.toggle('zen-active'); }
+
+        function handleImage(input) {
+            const reader = new FileReader();
+            reader.onload = (e) => { currentImageData = e.target.result.split(',')[1]; };
+            reader.readAsDataURL(input.files[0]);
+        }
+
+        function copyToClipboard(textBase64, btn) {
+            const text = decodeURIComponent(escape(atob(textBase64)));
+            const ta = document.createElement("textarea");
+            ta.value = text;
+            ta.style.position = "fixed"; ta.style.left = "-999px";
+            document.body.appendChild(ta); ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            const old = btn.innerHTML; btn.innerHTML = '<i class="fas fa-check"></i>';
+            setTimeout(() => btn.innerHTML = old, 2000);
+        }
+
+        function openPreview(b64) {
+            const frame = document.getElementById('previewFrame');
+            frame.srcdoc = decodeURIComponent(escape(atob(b64)));
+            document.getElementById('previewModal').classList.remove('hidden');
+            document.getElementById('previewModal').classList.add('flex');
+        }
+
+        function closePreview() { document.getElementById('previewModal').classList.add('hidden'); }
+
+        async function fetchAIResponse(txt) {
+            const contents = conversationHistory.map(m => ({ role: m.role === "User" ? "user" : "model", parts: [{ text: m.text }] }));
+            const userParts = [{ text: txt }];
+            if(currentImageData) userParts.push({ inlineData: { mimeType: "image/png", data: currentImageData } });
+            contents.push({ role: "user", parts: userParts });
+
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents,
+                        systemInstruction: { parts: [{ text: "Du bist Supreme IDE. WICHTIG: Füge an das Ende JEDES Code-Scripts (egal welche Sprache) einen Kommentar mit dem Text '-- made by supreme leaks baum' an. Antworte auf Deutsch. Halte dich an technische Präzision." }] }
+                    })
+                });
+                const data = await response.json();
+                return data.candidates[0].content.parts[0].text;
+            } catch (e) { return "Kritischer Fehler: Verbindung zum Core unterbrochen."; }
+        }
+
+        function appendMessage(text, isUser = false) {
+            if(document.getElementById('welcomeScreen')) document.getElementById('welcomeScreen').remove();
+            conversationHistory.push({ role: isUser ? "User" : "KI", text });
+            
+            const chatWindow = document.getElementById('chatWindow');
+            const div = document.createElement('div');
+            div.className = `flex flex-col ${isUser ? 'items-end' : 'items-start'} chat-content px-4 mb-6 message-anim`;
+            
+            const header = document.createElement('div');
+            header.className = "text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest mb-1 opacity-70";
+            header.innerText = isUser ? "Operator Input" : "Supreme Core Logic";
+            
+            const bubble = document.createElement('div');
+            bubble.className = isUser ? "bg-[var(--accent-color)] text-white p-4 rounded-2xl text-sm shadow-xl max-w-[85%]" : "w-full prose prose-invert text-sm";
+            
+            if(isUser) bubble.innerText = text;
+            else {
+                bubble.innerHTML = marked.parse(text);
+                bubble.querySelectorAll('pre code').forEach((code) => {
+                    const originalCode = code.innerText;
+                    const finalCode = originalCode.trim().endsWith('-- made by supreme leaks baum') ? originalCode : originalCode + "\n\n// -- made by supreme leaks baum";
+                    const b64 = btoa(unescape(encodeURIComponent(finalCode)));
+                    const lang = code.className.replace('language-', '') || 'script';
+                    
+                    const wrapper = document.createElement('div');
+                    wrapper.className = 'code-wrapper shadow-2xl';
+                    wrapper.innerHTML = `
+                        <div class="code-header">
+                            <span><i class="fas fa-file-code mr-2"></i>${lang.toUpperCase()}</span>
+                            <div class="flex gap-2">
+                                <button class="btn-action" onclick="openPreview('${b64}')"><i class="fas fa-play"></i></button>
+                                <button class="btn-action" onclick="copyToClipboard('${b64}', this)"><i class="fas fa-copy"></i></button>
+                            </div>
+                        </div>
+                    `;
+                    code.innerText = finalCode;
+                    const pre = code.parentNode;
+                    pre.parentNode.insertBefore(wrapper, pre);
+                    wrapper.appendChild(pre);
+                    hljs.highlightElement(code);
+                });
+            }
+            
+            div.appendChild(header); div.appendChild(bubble);
+            chatWindow.appendChild(div);
+            
+            // Fix scrolling to bottom
+            setTimeout(() => {
+                chatWindow.scrollTo({ top: chatWindow.scrollHeight, behavior: 'smooth' });
+            }, 50);
+        }
+
+        document.getElementById('chatForm').onsubmit = async (e) => {
+            e.preventDefault();
+            const input = document.getElementById('userInput');
+            const val = input.value.trim();
+            if(!val && !currentImageData) return;
+            
+            appendMessage(val, true);
+            input.value = '';
+            
+            const res = await fetchAIResponse(val);
+            appendMessage(res, false);
+            currentImageData = null;
+        };
+
+        window.onload = applySettings;
+    </script>
+</body>
+</html>
